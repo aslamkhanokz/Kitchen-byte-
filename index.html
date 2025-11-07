@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kitchen Byte</title>
+
+<!-- Styles -->
+<style>
+  body { font-family: Poppins, Arial, sans-serif; background: linear-gradient(135deg, #fff8e7, #ffe5b4); margin: 0; padding-bottom: 70px; text-align:center; }
+  h1 { color: #d17b00; margin: 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; padding:15px; }
+  .card { background:#fff; border-radius:14px; padding:15px; box-shadow:0 2px 6px rgba(0,0,0,0.15); cursor:pointer; font-weight:bold; transition: transform .2s; }
+  .card:hover { transform: scale(1.05); background:#fff2d8; }
+
+  input, textarea, button { width:90%; max-width:400px; padding:10px; margin:10px auto; display:block; border-radius:8px; border:1px solid #ccc; }
+  button { background:#ffa500; color:#fff; border:none; font-weight:bold; cursor:pointer; }
+  button:hover { background:#e69500; }
+
+  .item { background:#fffdf6; border-left:4px solid #ffa500; border-radius:10px; padding:12px; margin-bottom:10px; box-shadow:0 2px 6px rgba(0,0,0,0.1); text-align:left; }
+
+  #formBox,#alertBox { display:none; max-width:500px; margin:0 auto; text-align:center; }
+
+  /* Bottom Navigation */
+  .bottomNav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #fff3df;
+    display: flex;
+    justify-content: space-around;
+    padding: 10px 0;
+    box-shadow: 0 -2px 8px rgba(0,0,0,0.1);
+    z-index: 1000;
+  }
+  .navBtn {
+    flex: 1;
+    color: #d17b00;
+    font-weight: bold;
+    cursor: pointer;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<h1>🍴 Kitchen Byte</h1>
+
+<!-- Main Categories -->
+<div id="mainGrid" class="grid">
+  <div class="card" onclick="openCategory('Meat')">🥩 Meat</div>
+  <div class="card" onclick="openCategory('Fruits')">🍎 Fruits</div>
+  <div class="card" onclick="openCategory('Vegetables')">🥦 Vegetables</div>
+  <div class="card" onclick="openCategory('Spices')">🧂 Spices</div>
+  <div class="card" onclick="openCategory('Utensils')">🍽️ Utensils</div>
+  <div class="card" onclick="addNewCategory()">➕ Add Category</div>
+</div>
+
+<!-- Add Item Section -->
+<div id="formBox">
+  <h2 id="formTitle"></h2>
+  <input type="text" id="itemName" placeholder="Item Name">
+  <textarea id="itemDetails" placeholder="Details..."></textarea>
+  <input type="date" id="expiryDate">
+  <button onclick="saveItem()">Save Item</button>
+  <div id="savedItems"></div>
+  <button onclick="backHome()">⬅ Back</button>
+</div>
+
+<!-- Expiry Alerts -->
+<div id="alertBox">
+  <h2>⚠️ Expiry Alerts</h2>
+  <div id="alertList"></div>
+  <button onclick="backHome()">⬅ Back</button>
+</div>
+
+<!-- Bottom Navigation -->
+<div class="bottomNav">
+  <div class="navBtn" onclick="showHome()">🏠 Home</div>
+  <div class="navBtn" onclick="showAlerts()">⚠️ Alerts</div>
+  <div class="navBtn" onclick="showStores()">🏪 Stores</div>
+  <div class="navBtn" onclick="addNewCategory()">➕ Add Cat</div>
+</div>
+
+<!-- Firebase SDKs -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-app.js";
+  import { getDatabase, ref, push, onValue, get } from "https://www.gstatic.com/firebasejs/12.5.0/firebase-database.js";
+
+  // Firebase Config
+  const firebaseConfig = {
+    apiKey: "AIzaSyBmMMDsvhgfgr3gaa8ZbhZCxiXgM96FIs4",
+    authDomain: "kitchen-byte.firebaseapp.com",
+    databaseURL: "https://kitchen-byte-default-rtdb.firebaseio.com",
+    projectId: "kitchen-byte",
+    storageBucket: "kitchen-byte.firebasestorage.app",
+    messagingSenderId: "546761020645",
+    appId: "1:546761020645:web:2337566d465a28cdf7f00c"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  // Unique session user
+  let userId = localStorage.getItem("userId");
+  if(!userId) {
+    userId = "user_" + Date.now() + "_" + Math.floor(Math.random()*1000);
+    localStorage.setItem("userId", userId);
+  }
+
+  let currentCategory = "";
+
+  // Open Category
+  window.openCategory = (cat) => {
+    currentCategory = cat;
+    document.getElementById("mainGrid").style.display="none";
+    document.getElementById("formBox").style.display="block";
+    document.getElementById("formTitle").innerText="Add Item in " + cat;
+    showItems(cat);
+  }
+
+  // Save Item
+  window.saveItem = () => {
+    const name=document.getElementById("itemName").value.trim();
+    const details=document.getElementById("itemDetails").value.trim();
+    const expiry=document.getElementById("expiryDate").value;
+    if(!name) return alert("Enter item name");
+    push(ref(db,"users/"+userId+"/"+currentCategory),{name,details,expiry}).then(()=>{
+      showItems(currentCategory);
+      document.getElementById("itemName").value="";
+      document.getElementById("itemDetails").value="";
+      document.getElementById("expiryDate").value="";
+    });
+  }
+
+  // Show Items
+  function showItems(cat){
+    onValue(ref(db,"users/"+userId+"/"+cat),(snapshot)=>{
+      const data = snapshot.val();
+      const box = document.getElementById("savedItems");
+      box.innerHTML="";
+      if(!data){ box.innerHTML="<p>No items yet.</p>"; return; }
+      Object.values(data).forEach(it=>{
+        box.innerHTML+=`<div class="item"><strong>${it.name}</strong><br>${it.details||""}<br>Exp: ${it.expiry||"N/A"}</div>`;
+      });
+    });
+  }
+
+  // Expiry Alerts
+  window.showAlerts = () => {
+    document.getElementById("mainGrid").style.display="none";
+    document.getElementById("formBox").style.display="none";
+    document.getElementById("alertBox").style.display="block";
+    currentCategory = ""; // no data entry
+    get(ref(db,"users/"+userId)).then(snapshot=>{
+      const data = snapshot.val();
+      const today = new Date().toISOString().split("T")[0];
+      const alerts=[];
+      for(let cat in data||{}){
+        for(let key in data[cat]){
+          const item = data[cat][key];
+          if(item.expiry && item.expiry <= today) alerts.push(`${item.name} in ${cat} expired (${item.expiry})`);
+        }
+      }
+      document.getElementById("alertList").innerHTML=alerts.length?alerts.map(a=>`<div class='item'>${a}</div>`).join(""):"<p>No expired items.</p>";
+    });
+  }
+
+  // Stores Button
+  window.showStores = () => {
+    currentCategory = "Stores";          // Set current category
+    document.getElementById("mainGrid").style.display="none";
+    document.getElementById("formBox").style.display="block";  // show form for data entry
+    document.getElementById("formTitle").innerText="Add Nearby Store";
+    document.getElementById("alertBox").style.display="none";
+
+    // Show existing stores
+    showItems("Stores");
+  }
+
+  // Add Category
+  window.addNewCategory = () => {
+    const name=prompt("Enter new category name:");
+    if(!name) return;
+    const div=document.createElement("div");
+    div.className="card";
+    div.innerText="📦 "+name;
+    div.onclick=()=>openCategory(name);
+    document.getElementById("mainGrid").insertBefore(div,document.getElementById("mainGrid").firstChild);
+  }
+
+  // Back / Home
+  window.showHome = window.backHome = () => {
+    document.getElementById("mainGrid").style.display="grid";
+    document.getElementById("formBox").style.display="none";
+    document.getElementById("alertBox").style.display="none";
+  }
+
+  // Auto-save on close
+  window.addEventListener("beforeunload",()=>{
+    const name=document.getElementById("itemName").value.trim();
+    const details=document.getElementById("itemDetails").value.trim();
+    const expiry=document.getElementById("expiryDate").value;
+    if(name && currentCategory){
+      push(ref(db,"users/"+userId+"/"+currentCategory),{name,details,expiry});
+    }
+  });
+</script>
+</body>
+</html>
+<script type="text/javascript">
+	atOptions = {
+		'key' : '56cf13a11498609009072254c6d58456',
+		'format' : 'iframe',
+		'height' : 60,
+		'width' : 468,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/56cf13a11498609009072254c6d58456/invoke.js"></script>
+<script type="text/javascript">
+	atOptions = {
+		'key' : '56cf13a11498609009072254c6d58456',
+		'format' : 'iframe',
+		'height' : 60,
+		'width' : 468,
+		'params' : {}
+	};
+</script>
+<script type="text/javascript" src="//www.highperformanceformat.com/56cf13a11498609009072254c6d58456/invoke.js"></script>
